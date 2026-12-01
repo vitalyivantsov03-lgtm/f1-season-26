@@ -34,16 +34,18 @@ window.sessionExtras=async function(s){
   const [seasons,res]=await Promise.all([api('/api/seasons'),api('/api/results?uid='+s.uid)]);
   const sel=(id,opts,cur)=>`<select id="${id}">${opts.map(([v,t])=>`<option value="${v}"${String(v)===String(cur??'')?' selected':''}>${esc(t)}</option>`).join('')}</select>`;
   const box=document.createElement('div');
-  box.innerHTML=`<div class="edit fe"><h2>Режим и зачёт</h2>
+  const modeBox=document.createElement('div');
+  modeBox.innerHTML=`<h2>Режим и зачёт</h2>
   <div class="bar">
     <label>Режим ${sel('m-mode',Object.entries(MODES),s.mode)}</label>
     <label>Сезон ${sel('m-season',[['','— вне сезона —'],...seasons.map(x=>[x.id,x.name+(x.active?' (текущий)':'')])],s.season_id)}</label>
     <label>Роль в зачёте ${sel('m-role',[['','авто ('+(ROLES[autoRole(s.type)])+')'],...Object.entries(ROLES)],s.role)}</label>
   </div>
-  <div class="sub">«Вне сезона» — сессия остаётся в истории, но очки за неё не начисляются.</div></div>
-  <h2>Итоги сессии ${res.length?'':'<span class="tag">нет данных</span>'}</h2>
-  ${res.length?`<div class="panel"><table><thead><tr><th>Поз<th>Пилот<th>Команда<th>Старт в гонке<th>Лучший круг<th>Статус</tr></thead><tbody>
-  ${res.map(r=>`<tr class="${r.me?'':''}"><td>${r.pos}<td>${esc(r.name)}${r.ai?'<span class="tag">бот</span>':''}${r.me?'<span class="tag pb">я</span>':''}<td>${esc(r.team)}<td>${startCell(r)}<td>${fmt(r.best_ms)}<td>${STATUS[r.status]||'Финиш'}`).join('')}</tbody></table></div>`:''}
+  <div class="sub">«Вне сезона» — сессия остаётся в истории, но очки за неё не начисляются.</div>`;
+  ($('#manage-in')||app).prepend(modeBox);
+  box.innerHTML=`<h2>Итоги сессии ${res.length?'':'<span class="tag">нет данных</span>'}</h2>
+  ${res.length?`<div class="panel"><table class="lt"><thead><tr><th>Поз<th>Пилот<th>Команда<th>Старт в гонке<th>Лучший круг<th>Статус</tr></thead><tbody>
+  ${res.map(r=>`<tr style="${personRow(r)}"><td class="pos${r.pos}">${r.pos}<td>${personName(r)}<td>${teamCell(r.team)}<td>${startCell(r)}<td>${fmt(r.best_ms)}<td>${STATUS[r.status]||'Финиш'}`).join('')}</tbody></table></div>`:''}
   <div class="bar edit fe" style="margin-top:10px"><button id="m-edit">${res.length?'Править итоги':'Ввести итоги вручную'}</button></div>
   <div id="m-editor"></div>`;
   box.dataset.tab='overview';
@@ -62,13 +64,15 @@ function autoRole(t){return t==='Sprint'?'sprint':t.startsWith('Race')?'race':t.
 let modeTab='all';
 async function sessionsPage(){
   const ss=await api('/api/sessions'), cnt=m=>m==='all'?ss.length:ss.filter(s=>s.mode===m).length;
-  app.innerHTML=`<h1>Сессии</h1><div class="sub">Разделены по режимам игры</div>
+  app.innerHTML=`<h1>Сессии</h1><div class="sub">${plural(ss.length,'сессия','сессии','сессий')}, разделены по режимам игры. Сессии одного уикенда — одной строкой.</div>
   <div class="bar">${[['all','Все'],...Object.entries(MODES)].map(([k,t])=>`<button data-m="${k}" style="${modeTab===k?'background:var(--blue2);border-color:#c7cbe0':''}">${t} · ${cnt(k)}</button>`).join('')}
   <input id="f" placeholder="Поиск по трассе или типу…"></div><div id="list"></div>`;
+  let limit=40;
   const draw=()=>{const q=$('#f').value.toLowerCase();
-    $('#list').innerHTML=sessTable(ss.filter(s=>(modeTab==='all'||s.mode===modeTab)&&(s.track+' '+s.type).toLowerCase().includes(q)))};
+    $('#list').innerHTML=sessTable(ss.filter(s=>(modeTab==='all'||s.mode===modeTab)&&(s.track+' '+s.type).toLowerCase().includes(q)),{days:true,limit:q?0:limit})};
   $('#f').oninput=draw;draw();
-  app.onclick=e=>{const b=e.target.closest('button[data-m]');if(b){modeTab=b.dataset.m;sessionsPage()}};
+  app.onclick=e=>{const b=e.target.closest('button[data-m]');if(b){modeTab=b.dataset.m;sessionsPage();return}
+    if(e.target.id==='more'){limit+=40;draw()}};
 }
 
 /* ---------- сезоны: в стиле страницы лиги EA Racenet ---------- */
@@ -87,7 +91,7 @@ const CAL_PRESETS={
     'Silverstone','Spa','Hungaroring','Zandvoort','Monza','Madrid','Baku','Singapore','Austin','Mexico City','Interlagos','Las Vegas','Lusail','Abu Dhabi']],
   valvit:['Лига ValVit World Championship 2026 (17 этапов)',['Melbourne','Shanghai','Suzuka','Sakhir','Jeddah','Miami','Imola','Monaco',
     'Barcelona','Montreal','Spielberg','Silverstone','Spa','Hungaroring','Zandvoort','Monza','Baku']]};
-const EV_STATUS={done:['ЗАВЕРШЁН','done'],live:['ИДЁТ',''],next:['СЛЕДУЮЩИЙ','next'],future:['БУДУЩИЙ','done'],extra:['ВНЕ КАЛЕНДАРЯ','done']};
+const EV_STATUS={done:['ЗАВЕРШЁН','done'],live:['ИДЁТ',''],nores:['НЕТ ИТОГОВ','inv'],next:['СЛЕДУЮЩИЙ','next'],future:['БУДУЩИЙ','done'],extra:['ВНЕ КАЛЕНДАРЯ','done']};
 
 if(!document.getElementById('season-css')){const st=document.createElement('style');st.id='season-css';st.textContent=`
 .lg-box{background:var(--panel);border-radius:8px;padding:0 0 24px;margin-top:24px;overflow:hidden;box-shadow:-2px 2px 4px 0 rgba(34,20,33,.4)}
@@ -112,7 +116,8 @@ if(!document.getElementById('season-css')){const st=document.createElement('styl
 function seasonEvents(d){
   // этапы по календарю: каждый проведённый этап занимает первый свободный слот своей трассы
   const cal=d.season.config.calendar||[], rounds=d.rounds, used=new Set();
-  const status=r=>r.winner?'done':'live';
+  // без победителя: последний этап — ещё идёт, прошедший — итоги потерялись (ввести вручную)
+  const status=r=>r.winner?'done':r===rounds[rounds.length-1]?'live':'nores';
   if(!cal.length) return rounds.map((r,i)=>({track:r.track,round:r,status:status(r),n:i+1}));
   const evs=cal.map((t,i)=>({track:t,round:null,status:'future',n:i+1})), extra=[];
   for(const r of rounds){const ev=evs.find(e=>!e.round&&e.track===r.track);if(ev)ev.round=r;else extra.push({track:r.track,round:r,status:'extra',n:'·'})}
@@ -132,13 +137,13 @@ function eventTable(r,kind){
     const fl=Math.min(...res.map(x=>x.best_ms).filter(Boolean)),win=res[0];
     const segName=x=>ses.length>1?`<span class="tag" style="margin-left:6px">${esc(qLabel(ses[x.seg].type))}</span>`:'';
     return `<table><thead><tr><th>Поз.<th>Пилот<th>Команда<th>Лучший круг<th>Отставание${kind==='quali'?'<th>Старт в гонке':''}</tr></thead><tbody>
-    ${res.map(x=>`<tr style="${x.me?'background:rgba(52,113,233,.28)':''}"><td class="pos${x.pos}">${x.pos}<td>${esc(x.display)}${x.ai?'<span class="tag">бот</span>':''}<td>${esc(x.team)}<td class="${x.best_ms===fl?'p':''}">${fmt(x.best_ms)}${segName(x)}<td>${x.pos===1||!x.best_ms||!win.best_ms||x.seg!==win.seg?'—':'+'+((x.best_ms-win.best_ms)/1e3).toFixed(3)}${kind==='quali'?`<td>${x.start_grid?startCell(x):'—'}`:''}`).join('')}</tbody></table>`;
+    ${res.map(x=>`<tr style="${personRow(x)}"><td class="pos${x.pos}">${x.pos}<td>${personName(x,x.display)}<td>${teamCell(x.team)}<td class="${x.best_ms===fl?'p':''}">${fmt(x.best_ms)}${segName(x)}<td>${x.pos===1||!x.best_ms||!win.best_ms||x.seg!==win.seg?'—':'+'+((x.best_ms-win.best_ms)/1e3).toFixed(3)}${kind==='quali'?`<td>${x.start_grid?startCell(x):'—'}`:''}`).join('')}</tbody></table>`;
   }
   const res=ses[ses.length-1].results, win=res.find(x=>x.pos===1)||res[0];
   const fl=Math.min(...res.map(x=>x.best_ms).filter(Boolean));
   const time=x=>STATUS[x.status]||(x.pos===1?fmtRace(x.time_s):x.laps<win.laps?`+${win.laps-x.laps} кр.`:x.time_s&&win.time_s?'+'+(x.time_s-win.time_s).toFixed(3):'—');
   return `<table><thead><tr><th>Поз.<th>Пилот<th>Команда<th>Старт<th>Лучший круг<th>Время<th>Штраф<th>Очки</tr></thead><tbody>
-    ${res.map(x=>`<tr style="${x.me?'background:rgba(52,113,233,.28)':''}"><td class="pos${x.pos}">${x.pos}<td>${esc(x.display)}${x.ai?'<span class="tag">бот</span>':''}<td>${esc(x.team)}<td>${startCell(x)}<td class="${x.best_ms===fl?'p':''}">${fmt(x.best_ms)}<td>${time(x)}<td>${x.penalty_s?'+'+x.penalty_s+' с':'—'}<td><b>${x.points||0}</b>`).join('')}</tbody></table>`;
+    ${res.map(x=>`<tr style="${personRow(x)}"><td class="pos${x.pos}">${x.pos}<td>${personName(x,x.display)}<td>${teamCell(x.team)}<td>${startCell(x)}<td class="${x.best_ms===fl?'p':''}">${fmt(x.best_ms)}<td>${time(x)}<td>${x.penalty_s?'+'+x.penalty_s+' с':'—'}<td><b>${x.points||0}</b>`).join('')}</tbody></table>`;
 }
 function exportCSV(d){
   const R=d.rounds, rows=[['Поз','Пилот','Команда','Очки','Победы','Подиумы','Поулы',...R.map((r,i)=>`${i+1}. ${r.track}`)],
@@ -157,7 +162,7 @@ async function seasonsPage(){
   ${ss.length?`<div class="grid2">${ss.map(s=>`<div class="tcard lgcard" onclick="location.hash='#/season/${s.id}'">
     <span class="status ${st(s)[1]}">${st(s)[0]}</span><h3>${esc(s.name)}</h3>
     <div style="color:var(--mute)">${s.leader?`Лидер: <b style="color:var(--text)">${esc(s.leader)}</b> · ${s.leader_points} очк.`:'Очков пока нет'}</div>
-    <div class="chips"><span class="chip">${s.planned?`${s.done} / ${s.planned} этапов`:`${s.done} этапов`}</span><span class="chip">${s.drivers} пилотов</span>${s.active?'<span class="chip blue">Текущий</span>':''}</div></div>`).join('')}</div>`
+    <div class="chips"><span class="chip">${s.planned?`${s.done} / ${plural(s.planned,'этап','этапа','этапов')}`:plural(s.done,'этап','этапа','этапов')}</span><span class="chip">${plural(s.drivers,'пилот','пилота','пилотов')}</span>${s.active?'<span class="chip blue">Текущий</span>':''}</div></div>`).join('')}</div>`
   :'<div class="empty">Сезонов пока нет</div>'}`;
   $('#sc').onclick=async()=>{const n=$('#sn').value.trim();if(!n)return;const r=await post('/api/seasons',{name:n});location.hash='#/season/'+r.id};
   if(STATIC) return;
@@ -174,16 +179,17 @@ function overallHTML(d){
   if(!d.drivers.length) return '';
   const lead=d.drivers[0].points, tlead=d.teams[0]?.points||0;
   const gap=(p,l)=>p===l?'—':'−'+(l-p);
-  const humanTeams=new Set(d.drivers.filter(x=>!x.ai).map(x=>x.team));
   return `<h2 style="margin-top:8px">Положение в чемпионате</h2>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start">
+  <div class="duo">
     <div><div style="font:700 15px var(--display);color:var(--peri);margin:0 0 6px">Личный зачёт</div>
     <div style="overflow:auto"><table><thead><tr><th>Поз.<th>Пилот<th>Команда<th>Очки<th>Отрыв</tr></thead><tbody>
-    ${d.drivers.map((x,i)=>`<tr style="${x.me?'background:rgba(52,113,233,.28)':!x.ai?'background:rgba(255,71,71,.10)':''}"><td class="pos${i+1}">${i+1}<td><b>${esc(x.name)}</b>${x.me?'<span class="tag pb">я</span>':x.ai?'':'<span class="tag">игрок</span>'}<td>${esc(x.team)}<td class="${i?'':'p'}"><b>${x.points}</b><td style="color:var(--mute)">${gap(x.points,lead)}`).join('')}</tbody></table></div></div>
+    ${d.drivers.map((x,i)=>`<tr style="${personRow(x)}"><td class="pos${i+1}">${i+1}<td>${personName(x)}<td>${teamCell(x.team)}<td class="${i?'':'p'}"><b>${x.points}</b><td style="color:var(--mute)">${gap(x.points,lead)}`).join('')}</tbody></table></div></div>
     <div><div style="font:700 15px var(--display);color:var(--peri);margin:0 0 6px">Командный зачёт</div>
     <div style="overflow:auto"><table><thead><tr><th>Поз.<th>Команда<th>Пилоты<th>Очки<th>Отрыв</tr></thead><tbody>
-    ${d.teams.map((t,i)=>`<tr style="${humanTeams.has(t.name)?'background:rgba(255,71,71,.10)':''}"><td class="pos${i+1}">${i+1}<td><b>${esc(t.name)}</b><td style="white-space:normal">${t.drivers.map(esc).join(', ')}<td class="${i?'':'p'}"><b>${t.points}</b><td style="color:var(--mute)">${gap(t.points,tlead)}`).join('')}</tbody></table></div></div>
-  </div>`;
+    ${d.teams.map((t,i)=>`<tr><td class="pos${i+1}">${i+1}<td><b>${teamCell(t.name)}</b><td style="white-space:normal">${t.drivers.map(esc).join(', ')}<td class="${i?'':'p'}"><b>${t.points}</b><td style="color:var(--mute)">${gap(t.points,tlead)}`).join('')}</tbody></table></div></div>
+  </div>
+  ${d.rounds.length>1?`<h2>Очки по ходу сезона</h2><div class="chart">${pointsChart(d)}</div>`:''}
+  ${duelStats(d)?`<h2>Дуэль игроков</h2>${duelHTML(d)}`:''}`;
 }
 
 async function seasonPage(id){
@@ -197,7 +203,7 @@ async function seasonPage(id){
   const hasSprint=d.rounds.some(r=>r.sessions.some(s=>s.role_final==='sprint'));
   const types=new Set(d.rounds.flatMap(r=>r.sessions.map(s=>s.type)));
   const set=d.settings||{}, flat=Object.values(set).flat(), sv=n=>(flat.find(x=>x[0]===n)||[])[1];
-  const chips=[['fill','Multiplayer'],['',planned?`${planned} этапов`:`${d.rounds.length} этапов`],
+  const chips=[['fill','Multiplayer'],['',plural(planned||d.rounds.length,'этап','этапа','этапов')],
     types.has('One-Shot Qualifying')?['','Квалификация: один круг']:[...types].some(t=>/^Q[123]$/.test(t))?['','Квалификация: полная']:null,
     sv('Дистанция гонки')?['','Дистанция: '+sv('Дистанция гонки')]:null,
     sv('Равные машины')==='Вкл'?['','Равные машины']:null, sv('Повреждения')?['','Повреждения: '+sv('Повреждения')]:null].filter(Boolean);
@@ -205,14 +211,14 @@ async function seasonPage(id){
 
   const standings=sStand==='drivers'
     ?(drivers.length?`<table><thead><tr><th>Поз.<th>Пилот<th>Команда<th>Победы<th>Подиумы<th>Поулы${sMatrix?R.map((r,i)=>`<th title="${esc(r.track)}">${i+1}. ${short(r.track)}`).join(''):''}<th>Очки</tr></thead><tbody>
-      ${drivers.map((x,i)=>`<tr><td class="pos${i+1}">${i+1}<td><b>${esc(x.name)}</b>${x.ai?'<span class="tag">бот</span>':''}<td>${esc(x.team)}<td>${x.wins}<td>${x.podiums}<td>${x.poles}${sMatrix?x.by_round.map(p=>`<td style="color:${p?'var(--text)':'var(--mute)'}">${p||'·'}`).join(''):''}<td class="${posCls(i)}"><b>${x.points}</b>`).join('')}</tbody></table>`
+      ${drivers.map((x,i)=>`<tr style="${personRow(x)}"><td class="pos${i+1}">${i+1}<td>${personName(x)}<td>${teamCell(x.team)}<td>${x.wins}<td>${x.podiums}<td>${x.poles}${sMatrix?x.by_round.map(p=>`<td style="color:${p?'var(--text)':'var(--mute)'}">${p||'·'}`).join(''):''}<td class="${posCls(i)}"><b>${x.points}</b>`).join('')}</tbody></table>`
       :'<div class="empty" style="padding:26px">Очков пока нет</div>')
     :(d.teams.length?`<table><thead><tr><th>Поз.<th>Команда<th>Пилоты<th>Победы<th>Очки</tr></thead><tbody>
-      ${d.teams.map((t,i)=>`<tr><td class="pos${i+1}">${i+1}<td><b>${esc(t.name)}</b><td>${t.drivers.map(esc).join(', ')}<td>${t.wins}<td class="${posCls(i)}"><b>${t.points}</b>`).join('')}</tbody></table>`
+      ${d.teams.map((t,i)=>`<tr><td class="pos${i+1}">${i+1}<td><b>${teamCell(t.name)}</b><td>${t.drivers.map(esc).join(', ')}<td>${t.wins}<td class="${posCls(i)}"><b>${t.points}</b>`).join('')}</tbody></table>`
       :'<div class="empty" style="padding:26px">Очков пока нет</div>');
 
   const roundTools=ev&&ev.round?`<details class="edit" style="margin-top:10px"><summary style="cursor:pointer;color:var(--mute)">Сессии этапа (${ev.round.sessions.length}) — роли и исключение из сезона</summary>
-    ${ev.round.sessions.map(s=>`<div class="bar" style="margin:8px 0 0"><a href="#/session/${s.uid}" style="color:var(--text);font-weight:700;min-width:170px">${esc(s.type)}</a>
+    ${ev.round.sessions.map(s=>`<div class="bar" style="margin:8px 0 0"><a href="#/session/${s.uid}" style="color:var(--text);font-weight:700;min-width:170px">${esc(s.type)}${s.superseded?' <span class="tag" title="Эта сессия потом проведена заново — засчитана последняя попытка">перезапуск</span>':''}</a>
       <select class="rolesel" data-uid="${s.uid}">${[['','авто → '+ROLES[s.role_final]],...Object.entries(ROLES)].map(([v,t])=>`<option value="${v}"${(s.role||'')===v?' selected':''}>${t}</option>`).join('')}</select>
       <button class="rm danger" data-uid="${s.uid}">Убрать из сезона</button></div>`).join('')}</details>`:'';
 
@@ -238,15 +244,18 @@ async function seasonPage(id){
   <div><span class="status ${status[1]}">${status[0]}</span></div>
   <h1 style="margin-top:10px">${esc(S.name)}</h1>
   <div class="bar" style="margin-top:12px">${chips.map(([c,t])=>`<span class="chip ${c}">${esc(t)}</span>`).join('')}</div>
-  <div class="bar" style="margin-top:6px">${S.active?'<span class="chip blue">Текущий сезон</span>':''}<span class="chip blue">${d.drivers.filter(x=>!x.ai).length} игрока · ${d.drivers.length} пилотов</span>
+  <div class="bar" style="margin-top:6px">${S.active?'<span class="chip blue">Текущий сезон</span>':''}<span class="chip blue">${plural(d.drivers.filter(x=>!x.ai).length,'игрок','игрока','игроков')} · ${plural(d.drivers.length,'пилот','пилота','пилотов')}</span></div>
+  <details class="manage edit fe" ${sSettings?'open':''} style="margin-top:10px"><summary>Управление сезоном</summary><div class="bar">
     <button class="ghost edit" id="s-set">${sSettings?'Скрыть настройки':'Настройки сезона'}</button>
-    <button class="ghost edit fe" onclick="location.hash='#/new/${S.id}'">+ Добавить сессию вручную</button></div>
+    <button class="ghost" onclick="location.hash='#/new/${S.id}'">+ Добавить сессию вручную</button></div></details>
   ${edit}
-  <div class="lg-box"><div class="lg-title"><b>${esc(S.name)}</b><span>${planned?`Этап ${Math.min(done+1,planned)} из ${planned}`:`${R.length} этапов`}</span></div>
+  <div class="lg-box"><div class="lg-title"><b>${esc(S.name)}</b><span>${planned?`Этап ${Math.min(done+1,planned)} из ${planned}`:plural(R.length,'этап','этапа','этапов')}</span></div>
   <div class="lg-in">
     ${overallHTML(d)}
     <h2>Результаты</h2>
     <div style="text-align:center;margin-bottom:14px"><div class="seg">${[['race','Гонка'],...(hasSprint?[['sprint','Спринт'],['sq','Спринт-квал.']]:[]),['quali','Квалификация']].map(([k,t])=>`<button data-k="${k}" class="${sKind===k?'on':''}">${t}</button>`).join('')}</div></div>
+    ${evs.length>3?`<div class="bar" style="justify-content:space-between"><select id="ev-pick">${evs.map((e,i)=>`<option value="${i}"${i===sEv?' selected':''}>${e.n}. ${esc(tinfo(e.track)[0])}${e.round?' · '+e.round.date:''}${e.status==='nores'?' — нет итогов':''}</option>`).join('')}</select>
+      <span><button class="ghost" id="ev-prev" style="min-width:0">‹</button> <button class="ghost" id="ev-next" style="min-width:0">›</button></span></div>`:''}
     ${evs.length?`<div class="evs">${evs.map((e,i)=>{const [cn,col]=tinfo(e.track),[stt,stc]=EV_STATUS[e.status];
       return `<div class="ev ${i===sEv?'on':''}" data-ev="${i}"><div class="art" style="background:linear-gradient(135deg,${col},#14162a)">
         <span class="t">${esc(e.track)}</span><span class="n">${e.n}</span><span class="status ${stc}">${stt}</span></div>
@@ -276,6 +285,9 @@ async function seasonPage(id){
   app.onchange=async e=>{if(e.target.classList.contains('rolesel')){await post('/api/session_update',{uid:e.target.dataset.uid,role:e.target.value||null});seasonPage(id)}};
   // прокрутить ленту этапов к выбранному
   const on=app.querySelector('.ev.on');if(on)on.parentElement.scrollLeft=on.offsetLeft-on.parentElement.offsetLeft-20;
+  const pick=$('#ev-pick');if(pick)pick.onchange=()=>{sEv=+pick.value;seasonPage(id)};
+  const evBox=app.querySelector('.evs'),pv=$('#ev-prev'),nx=$('#ev-next');
+  if(pv){pv.onclick=()=>evBox.scrollBy({left:-560,behavior:'smooth'});nx.onclick=()=>evBox.scrollBy({left:560,behavior:'smooth'})}
   if(sSettings&&!STATIC){
     const nums=v=>v.split(/[,\s]+/).filter(Boolean).map(Number).filter(n=>!isNaN(n));
     const kvp=v=>Object.fromEntries(v.split('\n').map(l=>l.split('=').map(x=>x.trim())).filter(p=>p[0]&&p[1]));
@@ -323,13 +335,19 @@ async function weekendBlock(s){
   const all=await api('/api/sessions');
   const mates=hasWeekend(s)?all.filter(x=>x.weekend===s.weekend&&x.uid!==s.uid):[];
   const cands=all.filter(x=>x.uid!==s.uid&&x.track===s.track&&Math.abs(x.started-s.started)<2*86400&&!mates.includes(x));
+  if(mates.length){
+    const link=document.createElement('div');
+    link.innerHTML=`<div class="bar" style="margin:4px 0 14px"><a href="#/weekend/${enc(s.weekend)}" class="chip blue" style="text-decoration:none">Уикенд: ${[s,...mates].sort((a,b)=>a.started-b.started).map(x=>esc(qLabel(x.type))).join(' · ')} ›</a></div>`;
+    const anchor=app.querySelector('.sub'); anchor?anchor.after(link):app.prepend(link);
+  }
+  if(!mates.length&&!cands.length) return;
   const el=document.createElement('div');
-  el.innerHTML=`<div class="bar" style="margin:4px 0 18px">
-    ${mates.length?`<a href="#/weekend/${enc(s.weekend)}" class="chip blue" style="text-decoration:none">Уикенд: ${[s,...mates].sort((a,b)=>a.started-b.started).map(x=>esc(qLabel(x.type))).join(' · ')} ›</a>
-      <button class="danger edit fe" id="wk-out">Отделить от уикенда</button>`:''}
-    ${cands.length?`<span class="edit fe" style="display:inline-flex;gap:8px;align-items:center"><select id="wk-to">${cands.map(x=>`<option value="${x.uid}">${fmtD(x.started)} · ${esc(qLabel(x.type))}${hasWeekend(x)&&all.filter(y=>y.weekend===x.weekend).length>1?' (уикенд)':''}</option>`).join('')}</select>
-      <button class="ghost" id="wk-join">${mates.length?'Добавить ещё':'Объединить в уикенд'}</button></span>`:''}</div>`;
-  const anchor=app.querySelector('.sub'); anchor?anchor.after(el):app.prepend(el);
+  el.innerHTML=`<h2>Уикенд</h2><div class="bar">
+    ${mates.length?`<button class="danger" id="wk-out">Отделить от уикенда</button>`:''}
+    ${cands.length?`<select id="wk-to">${cands.map(x=>`<option value="${x.uid}">${fmtD(x.started)} · ${esc(qLabel(x.type))}${hasWeekend(x)&&all.filter(y=>y.weekend===x.weekend).length>1?' (уикенд)':''}</option>`).join('')}</select>
+      <button class="ghost" id="wk-join">${mates.length?'Добавить ещё':'Объединить в уикенд'}</button>`:''}</div>
+    <div class="sub">Сессии одного уикенда показываются вместе: квалификация, старт и штраф на решётке, гонка.</div>`;
+  ($('#manage-in')||app).appendChild(el);
   const j=el.querySelector('#wk-join');if(j)j.onclick=async()=>{const r=await post('/api/weekend_join',{uid:s.uid,target:el.querySelector('#wk-to').value});if(r.weekend)location.hash='#/weekend/'+enc(r.weekend)};
   const o=el.querySelector('#wk-out');if(o)o.onclick=async()=>{if(confirm('Отделить эту сессию от уикенда?')){await post('/api/weekend_join',{uid:s.uid,target:null});refresh()}};
 }
@@ -353,13 +371,13 @@ async function weekendPage(key){
     return {rows,best:list.map((s,si)=>Math.min(...rows.map(d=>d.t[si]).filter(Boolean)))}};
   const qualiTable=(list,title,grid)=>{if(!list.length)return '';const {rows,best}=summary(list);
     return `<h2>${title}</h2><div class="panel wk"><table><thead><tr><th>Поз.<th>Пилот<th>Команда${list.map(s=>`<th>${esc(qLabel(s.type))}`).join('')}${grid?'<th>Старт в гонке':''}</tr></thead><tbody>
-    ${rows.map((d,i)=>`<tr${hl(d.me)}><td class="pos${i+1}">${i+1}<td>${esc(d.name)}${d.me?'<span class="tag pb">я</span>':d.ai?'':'<span class="tag">игрок</span>'}<td>${esc(d.team)}
+    ${rows.map((d,i)=>`<tr${hl(d.me)}><td class="pos${i+1}">${i+1}<td>${esc(d.name)}${d.me?'<span class="tag pb">я</span>':d.ai?'':'<span class="tag">игрок</span>'}<td>${teamCell(d.team)}
       ${list.map((s,si)=>`<td class="${d.t[si]&&d.t[si]===best[si]?'p':''}" style="${si>d.seg?'color:var(--mute)':''}">${d.t[si]?fmt(d.t[si]):si>d.seg?'':'—'}`).join('')}
       ${grid?`<td>${d.start_grid?startCell(d):'—'}`:''}`).join('')}</tbody></table></div>`};
   const resultTable=(s,title)=>{if(!s)return '';const win=s.results.find(r=>r.pos===1)||s.results[0],fl=Math.min(...s.results.map(r=>r.best_ms).filter(Boolean));
     const rtime=x=>STATUS[x.status]||(x.pos===1?fmtRace(x.time_s):x.laps<win.laps?`+${win.laps-x.laps} кр.`:x.time_s&&win.time_s?'+'+(x.time_s-win.time_s).toFixed(3):'—');
     return `<h2>${title}</h2><div class="panel wk"><table><thead><tr><th>Поз.<th>Пилот<th>Команда<th>Старт<th>Лучший круг<th>Время<th>Штраф</tr></thead><tbody>
-    ${s.results.map(x=>`<tr${hl(x.me)}><td class="pos${x.pos}">${x.pos}<td>${esc(x.name)}${x.me?'<span class="tag pb">я</span>':x.ai?'':'<span class="tag">игрок</span>'}<td>${esc(x.team)}<td>${startCell(x)}<td class="${x.best_ms===fl?'p':''}">${fmt(x.best_ms)}<td>${rtime(x)}<td>${x.penalty_s?'+'+x.penalty_s+' с':'—'}`).join('')}</tbody></table></div>
+    ${s.results.map(x=>`<tr${hl(x.me)}><td class="pos${x.pos}">${x.pos}<td>${esc(x.name)}${x.me?'<span class="tag pb">я</span>':x.ai?'':'<span class="tag">игрок</span>'}<td>${teamCell(x.team)}<td>${startCell(x)}<td class="${x.best_ms===fl?'p':''}">${fmt(x.best_ms)}<td>${rtime(x)}<td>${x.penalty_s?'+'+x.penalty_s+' с':'—'}`).join('')}</tbody></table></div>
     <div class="bar" style="margin-top:10px"><a href="#/session/${s.uid}" class="chip" style="text-decoration:none">Круги, темп соперников, стратегия и износ шин — на странице сессии ›</a></div>`};
   const Q=quali.length?quali:shoot, qs=summary(Q), meQ=qs.rows.findIndex(d=>d.me), meR=main?main.results.find(r=>r.me):null;
   const card=(k,v,extra='')=>`<div class="card"><div class="k">${k}</div><div class="v">${v??'—'}</div>${extra}</div>`;

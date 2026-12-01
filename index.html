@@ -71,6 +71,32 @@ a{color:var(--red)}
 /* на сайте друга кнопки правки скрыты; войдя (режим editor), он видит только доступные ему (.fe) */
 .static:not(.editor) .edit,.static .edit:not(.fe){display:none!important}
 tr[style*="background"] td{background:inherit}
+/* цвет команды полоской перед названием; дуэль двух игроков */
+.tbar{display:inline-block;width:4px;height:16px;border-radius:2px;vertical-align:-3px;margin-right:8px}
+.duel{background:var(--panel);border-radius:8px;padding:18px 20px}
+.dhead{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:12px;margin-bottom:14px}
+.dname{font:700 26px var(--display)}.dpts{font:700 40px var(--display);font-variant-numeric:tabular-nums}.dpos{color:var(--peri);font:700 14px var(--display)}
+.dvs{color:var(--peri);text-align:center;padding-bottom:12px;font-size:14px;max-width:220px}
+.drow{display:grid;grid-template-columns:36px 1fr 36px;gap:10px;align-items:center;margin:10px 0 0;font-variant-numeric:tabular-nums}
+.drow b:last-of-type{text-align:right}.dlabel{grid-column:1/-1;text-align:center;color:var(--mute);font-size:13px;margin-top:-4px}
+.dbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--panel2)}.dbar span{display:block;height:100%}
+/* таблицы с именами: столбцы 2 и 3 (пилот, команда) — по левому краю */
+.lt th:nth-child(2),.lt td:nth-child(2),.lt th:nth-child(3),.lt td:nth-child(3){text-align:left}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+@media(max-width:1150px){.duo{grid-template-columns:1fr}}
+@media(max-width:500px){.dname{font-size:19px}.dpts{font-size:30px}.dvs{font-size:12px}.duel{padding:14px}.dhead{gap:6px}}
+/* вкладки сессии: не помещаются — листаются, а не обрезаются */
+#stabs .seg{display:flex;max-width:100%;overflow-x:auto;scrollbar-width:none}#stabs .seg::-webkit-scrollbar{display:none}
+#stabs .seg button{flex:0 0 auto;min-width:0;padding:0 20px}
+#stabs .seg.more{-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
+/* редкие действия (уикенд, режим, удаление) — в свёрнутом блоке внизу */
+details.manage{margin-top:28px;background:var(--panel);border-radius:8px;padding:0 16px}
+details.manage>summary{cursor:pointer;color:var(--peri);font:700 14px var(--display);padding:14px 0;list-style:none;letter-spacing:.3px}
+details.manage>summary::before{content:"⚙ ";}details.manage[open]{padding-bottom:16px}
+details.manage h2{font-size:18px;margin:12px 0 10px}
+tr.day td{background:transparent!important;color:var(--peri);font:700 14px var(--display);padding:16px 4px 4px;text-align:left}
+.status.inv{background:#4a2230;color:#ff8f8f}
+.myres{margin-bottom:12px}.myres .v{font-size:30px}
 @media(max-width:760px){body{flex-direction:column}aside{width:100%;height:auto;position:static;flex-direction:row;gap:8px;overflow:auto;padding:8px}
   .logo{margin:0 6px 0 0}nav{flex-direction:row}nav a{padding:4px 8px}.live{display:none}main{padding:16px}h1{font-size:30px}}
 </style>
@@ -88,8 +114,9 @@ tr[style*="background"] td{background:inherit}
 </aside>
 <main id="app"></main>
 
+<script src="ui.js?v=816cd47a"></script>
 <script>window.F1_STATIC=true;window.F1_REPO={"owner": "vitalyivantsov03-lgtm", "repo": "f1-season-26", "branch": "main", "dir": "edits"}</script>
-<script src="seasons.js?v=995af0c2"></script>
+<script src="seasons.js?v=554eccaa"></script>
 <script src="events.js?v=9085e548"></script>
 <script src="car.js?v=cc4addd3"></script>
 <script src="telemetry.js?v=11fc06d6"></script>
@@ -167,9 +194,23 @@ function progressChart(points,{w=700,h=200}={}){ // [{label,t}]
 
 /* ---------- страницы ---------- */
 async function home(){
-  const [ss,tr]=await Promise.all([api('/api/sessions'),records()]);
+  const [ss,tr,seasons]=await Promise.all([api('/api/sessions'),records(),api('/api/seasons').catch(()=>[])]);
   const sum=k=>tr.reduce((a,t)=>a+(t[k]||0),0), valid=sum('valid');
+  // текущий чемпионат: дуэль двух игроков, верх таблицы и последний этап
+  const cur=seasons.find(x=>x.active)||seasons[0], d=cur?await api('/api/season?id='+cur.id).catch(()=>null):null;
+  let champ='';
+  if(d&&d.drivers.length){
+    const last=[...d.rounds].reverse().find(r=>r.winner);
+    champ=`<h2>Чемпионат «${esc(d.season.name)}» <span class="tag">${plural(d.rounds.length,'этап','этапа','этапов')}</span></h2>
+    <div class="duo">${duelHTML(d)||''}
+      <div class="panel"><table class="lt"><thead><tr><th>Поз.<th>Пилот<th>Команда<th>Очки</tr></thead><tbody>
+      ${d.drivers.slice(0,8).map((x,i)=>`<tr class="click" style="${personRow(x)}" onclick="location.hash='#/season/${d.season.id}'"><td class="pos${i+1}">${i+1}<td>${personName(x)}<td>${teamCell(x.team)}<td><b>${x.points}</b>`).join('')}
+      </tbody></table>
+      ${last?`<div class="sub" style="margin:8px 12px 4px">Последний этап: <b style="color:var(--text)">${esc(tinfo(last.track)[0])}</b>, ${last.date} — победа ${esc(last.winner)}${last.pole?`, поул ${esc(last.pole)}`:''}</div>`:''}</div></div>`;
+  }
   app.innerHTML=`<h1>Дашборд</h1><div class="sub">Вся твоя статистика, записанная с телеметрии игры</div>
+  ${champ}
+  <h2>Мои заезды</h2>
   <div class="cards">
     <div class="card"><div class="k">Сессий</div><div class="v">${ss.length}</div></div>
     <div class="card"><div class="k">Кругов</div><div class="v">${sum('laps')}</div></div>
@@ -180,7 +221,11 @@ async function home(){
   <h2>Личные рекорды</h2>${tr.length?`<div class="panel"><table><thead><tr><th>Трасса<th>Лучший круг<th>Идеальный<th>Кругов</tr></thead><tbody>
   ${tr.map(t=>`<tr class="click" onclick="location.hash='#/track/${enc(t.track)}'"><td>${esc(t.track)}<td class="p">${fmt(t.best)}<td>${fmt(t.ideal)}<td>${t.laps}`).join('')}</tbody></table></div>`:'<div class="empty">Пока нет данных. Запусти гонку на консоли — круги появятся здесь сами.</div>'}`;
 }
-function sessTable(ss){
+const dayLabel=t=>{const d=new Date(t*1e3),now=new Date(),day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();
+  const diff=Math.round((day(now)-day(d))/864e5);
+  return diff===0?'Сегодня':diff===1?'Вчера':d.toLocaleDateString('ru',{day:'numeric',month:'long',...(d.getFullYear()!==now.getFullYear()?{year:'numeric'}:{})})};
+// days — разделять строки по дням; limit — сколько строк (уикенд = одна строка) показать
+function sessTable(ss,{days=false,limit=0}={}){
   if(!ss.length) return '<div class="empty">Сессий пока нет</div>';
   // сессии одного уикенда (общий ID от игры или объединённые вручную) — одной строкой
   const groups=[],byKey={};
@@ -190,7 +235,13 @@ function sessTable(ss){
     const short=t=>t.replace('One-Shot Qualifying','Квал.').replace('Short Qualifying','Квал.').replace(/^Sprint Shootout (\d)$/,'SQ$1').replace(/^Sprint$/,'Спринт');
     const types=[...g].reverse().map(x=>short(x.type)).join(' · '), best=min(g.map(x=>x.best).filter(Boolean));
     return `<tr class="click" onclick="location.hash='#/weekend/${encodeURIComponent(s.weekend)}'"><td>${fmtD(s.started)}<td>${esc(s.track)}<td><b>Уикенд</b> <span style="color:var(--mute)">${esc(types)}</span>${window.modeBadge(s)}<td>${g.reduce((a,x)=>a+x.laps,0)}<td class="${best?'p':''}">${fmt(best)}`};
-  return `<div class="panel"><table><thead><tr><th>Дата<th>Трасса<th>Тип<th>Кругов<th>Лучший</tr></thead><tbody>${groups.map(row).join('')}</tbody></table></div>`;
+  const shown=limit?groups.slice(0,limit):groups;
+  let html='',lastDay='';
+  for(const g of shown){const dl=dayLabel(g[0].started);
+    if(days&&dl!==lastDay){html+=`<tr class="day"><td colspan="5">${dl}</td></tr>`;lastDay=dl}
+    html+=row(g)}
+  return `<div class="panel"><table><thead><tr><th>Дата<th>Трасса<th>Тип<th>Кругов<th>Лучший</tr></thead><tbody>${html}</tbody></table></div>`
+    +(limit&&groups.length>limit?`<div style="text-align:center;margin-top:12px"><button class="ghost" id="more">Показать ещё (${groups.length-limit})</button></div>`:'');
 }
 async function sessions(){
   const ss=await api('/api/sessions');
@@ -215,23 +266,31 @@ function buildTabs(){
   el.innerHTML=list.length>1?`<div class="seg">${list.map(([k,t])=>`<button data-st="${k}">${t}</button>`).join('')}</div>`:'';
   el.onclick=e=>{const b=e.target.closest('button[data-st]');if(b){sessTab=b.dataset.st;applyTab()}};
   applyTab();
+  el.querySelector('button.on')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  // справа есть ещё вкладки — край затухает
+  const sg=el.querySelector('.seg');if(sg){const upd=()=>sg.classList.toggle('more',sg.scrollLeft+sg.clientWidth<sg.scrollWidth-4);sg.onscroll=upd;upd()}
 }
 window.applyTab=applyTab;
 async function session(uid){
   if(sessTabUid!==uid){sessTabUid=uid;sessTab='overview'}
-  const [s,laps]=await Promise.all([api('/api/session?uid='+enc(uid)),api('/api/laps?uid='+enc(uid))]);
+  const [s,laps,res]=await Promise.all([api('/api/session?uid='+enc(uid)),api('/api/laps?uid='+enc(uid)),
+    api('/api/results?uid='+enc(uid)).catch(()=>[])]);
   if(!s){app.innerHTML='<div class="empty">Сессия не найдена</div>';return}
   const st=stats(laps), prev=(await records(`?track=${enc(s.track)}&exclude=${enc(uid)}`))[0]||{};
   const isPB=st.best&&(!prev.best||st.best<prev.best);
+  // темп — по чистым кругам: без первого круга, кругов с питом и медленнее 107% лучшего (сейфти-кар, ошибки)
+  const clean=st.v.filter(l=>l.lap>1&&!l.pit&&l.time_ms<=st.best*1.07);
+  const ca=clean.length?clean.reduce((a,l)=>a+l.time_ms,0)/clean.length:0;
+  const csd=clean.length>1?Math.sqrt(clean.reduce((a,l)=>a+(l.time_ms-ca)**2,0)/(clean.length-1)):0;
   app.innerHTML=`<span class="back" onclick="history.back()">← назад</span>
-  <h1>${esc(s.track)} <span class="tag">${esc(s.type)}</span>${isPB?'<span class="tag pb">новый рекорд трассы</span>':''}</h1>
+  <h1>${esc(s.track)} <span class="tag">${esc(qLabel(s.type))}</span>${isPB?'<span class="tag pb">новый рекорд трассы</span>':''}</h1>
   <div class="sub">${fmtD(s.started)}</div>
   <div id="stabs" style="margin:6px 0 18px"></div>
-  <div data-tab="overview"><div class="cards">
+  <div data-tab="overview">${myResultHTML(s,res)}<div class="cards">
     <div class="card"><div class="k">Лучший круг</div><div class="v p">${fmt(st.best)}</div></div>
     <div class="card"><div class="k">Идеальный круг</div><div class="v">${fmt(st.ideal)}</div></div>
-    <div class="card"><div class="k">Средний</div><div class="v">${fmt(st.avg)}</div></div>
-    <div class="card"><div class="k">Стабильность σ</div><div class="v">${st.sd?(st.sd/1e3).toFixed(3)+' с':'—'}</div></div>
+    <div class="card"><div class="k">Средний темп</div><div class="v">${fmt(ca)}</div><div class="sub" style="margin:2px 0 0">${plural(clean.length,'чистый круг','чистых круга','чистых кругов')}</div></div>
+    <div class="card"><div class="k">Стабильность σ</div><div class="v">${csd?(csd/1e3).toFixed(3)+' с':'—'}</div><div class="sub" style="margin:2px 0 0">по чистым кругам</div></div>
     <div class="card"><div class="k">Валидных</div><div class="v">${st.v.length}/${laps.length}</div></div>
   </div></div>
   <div data-tab="laps"><h2>Темп по кругам</h2><div class="chart">${lapChart(laps)}</div>
@@ -241,11 +300,12 @@ async function session(uid){
    c('time_ms',st.best)+`<td>${ok&&st.best?(l.time_ms===st.best?'—':'+'+((l.time_ms-st.best)/1e3).toFixed(3)):''}`+c('s1',st.b1)+c('s2',st.b2)+c('s3',st.b3)+`<td>${tyre(l.tyre)} <span style="color:var(--mute)">${l.tyre_age} кр.</span>`}).join('')}
   </tbody></table></div>
   <div class="sub" style="margin-top:8px"><span class="p">Фиолетовый</span> — лучшее в сессии, <span class="g">зелёный</span> — быстрее прошлого рекорда на этой трассе.</div></div>
-  <div class="bar edit" data-tab="overview" id="del-wrap" style="margin-top:20px"><button class="danger" id="del">Удалить сессию</button></div>`;
+  <details class="manage edit fe" data-tab="overview" id="manage"><summary>Управление сессией</summary><div id="manage-in"></div>
+    <div class="bar edit" style="margin-top:16px"><button class="danger" id="del">Удалить сессию</button></div></details>`;
   $('#del').onclick=async()=>{if(confirm('Удалить сессию и все её круги?')){await fetch('/api/session?uid='+uid,{method:'DELETE'});location.hash='#/sessions'}};
   await window.sessionRace(s);
   await window.sessionExtras(s);
-  app.appendChild($('#del-wrap'));  // «Удалить» — в самом низу обзора
+  app.appendChild($('#manage'));  // управление — в самом низу обзора
   buildTabs();
 }
 async function tracks(){
