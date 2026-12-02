@@ -62,7 +62,7 @@ window.sessionRace=async function(s){
   const lastWear=c=>{const w=wearOf[c];if(!w||wearHidden(c))return w?'скрыт':'—';const l=w[w.length-1];return Math.max(l.fl,l.fr,l.rl,l.rr).toFixed(0)+'%'};
   const box=document.createElement('div'); app.appendChild(box);
   const draw=()=>{
-    let html=`<div data-tab="overview">${overviewHTML(s,R,me?.car)}${ttHTML(R)}</div><div data-tab="rivals">`;
+    let html=`<div data-tab="overview">${overviewHTML(s,R,me?.car)}${keyMomentsHTML(s,R,nm,me?.car)}${ttHTML(R)}</div><div data-tab="rivals">`;
     if(R.laps.length){
       const bt=top('best'),b1=top('b1'),b2=top('b2'),b3=top('b3');
       const cell=(v,best,f)=>`<td class="${fin(v)&&v===best?'p':''}">${fin(v)?f(v):'—'}`;
@@ -119,6 +119,7 @@ window.sessionRace=async function(s){
       </tbody></table></div>`:''}`;
     }
 
+    html+=tyreDegHTML(R,nm,me?.car);
     html+=tyreSetsHTML(R);
     // износ шин: любой пилот + сравнение с соперником (у живых игроков может быть скрыт настройкой телеметрии)
     if(Object.keys(wearOf).length){

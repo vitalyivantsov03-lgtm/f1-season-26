@@ -98,7 +98,9 @@ function teleHTML(T,R,nm,meCar,uid){
   const has=k=>T.some(t=>teleKey(t)===k);
   if(!teleA||!has(teleA)) teleA=teleKey(myBest||mine[0]||byTime[0]||T[0]);
   if(teleB!==''&&(!teleB||!has(teleB))){const a=+teleA.split(':')[0];
-    const rival=byTime.find(t=>t.car!==a&&t.valid), second=byTime.find(t=>t.car===a&&teleKey(t)!==teleA);
+    // window.teleRivalName — сравнить с конкретным пилотом (из разбора дуэли), иначе с самым быстрым соперником
+    const want=window.teleRivalName&&byTime.find(t=>t.car!==a&&nm(t.car)===window.teleRivalName);
+    const rival=want||byTime.find(t=>t.car!==a&&t.valid), second=byTime.find(t=>t.car===a&&teleKey(t)!==teleA);
     teleB=rival?teleKey(rival):second?teleKey(second):''}
   const best=Math.min(...byTime.filter(t=>t.valid).map(t=>t.time_ms));
   const label=t=>`${t.car===meCar?'Я':esc(nm(t.car))} · круг ${t.lap} · ${fmt(t.time_ms)}${t.time_ms===best?' ★':''}${t.valid?'':' (недейств.)'}`;

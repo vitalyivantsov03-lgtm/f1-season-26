@@ -183,13 +183,14 @@ function overallHTML(d){
   <div class="duo">
     <div><div style="font:700 15px var(--display);color:var(--peri);margin:0 0 6px">Личный зачёт</div>
     <div style="overflow:auto"><table><thead><tr><th>Поз.<th>Пилот<th>Команда<th>Очки<th>Отрыв</tr></thead><tbody>
-    ${d.drivers.map((x,i)=>`<tr style="${personRow(x)}"><td class="pos${i+1}">${i+1}<td>${personName(x)}<td>${teamCell(x.team)}<td class="${i?'':'p'}"><b>${x.points}</b><td style="color:var(--mute)">${gap(x.points,lead)}`).join('')}</tbody></table></div></div>
+    ${d.drivers.map((x,i)=>`<tr style="${personRow(x)}"><td class="pos${i+1}">${i+1}<td><a href="${driverLink(d.season.id,x.name)}" style="color:inherit;text-decoration:none">${personName(x)}</a><td>${teamCell(x.team)}<td class="${i?'':'p'}"><b>${x.points}</b><td style="color:var(--mute)">${gap(x.points,lead)}`).join('')}</tbody></table></div></div>
     <div><div style="font:700 15px var(--display);color:var(--peri);margin:0 0 6px">Командный зачёт</div>
     <div style="overflow:auto"><table><thead><tr><th>Поз.<th>Команда<th>Пилоты<th>Очки<th>Отрыв</tr></thead><tbody>
     ${d.teams.map((t,i)=>`<tr><td class="pos${i+1}">${i+1}<td><b>${teamCell(t.name)}</b><td style="white-space:normal">${t.drivers.map(esc).join(', ')}<td class="${i?'':'p'}"><b>${t.points}</b><td style="color:var(--mute)">${gap(t.points,tlead)}`).join('')}</tbody></table></div></div>
   </div>
   ${d.rounds.length>1?`<h2>Очки по ходу сезона</h2><div class="chart">${pointsChart(d)}</div>`:''}
-  ${duelStats(d)?`<h2>Дуэль игроков</h2>${duelHTML(d)}`:''}`;
+  ${duelStats(d)?`<h2>Дуэль игроков</h2>${duelHTML(d)}`:''}
+  ${duelAnalysisHTML(d)}${matrixHTML(d)}${recordsHTML(d)}`;
 }
 
 async function seasonPage(id){
@@ -261,7 +262,7 @@ async function seasonPage(id){
         <span class="t">${esc(e.track)}</span><span class="n">${e.n}</span><span class="status ${stc}">${stt}</span></div>
         <div class="cap"><b>${esc(cn)}</b><span>${e.round?e.round.date:'Multiplayer'}${e.round&&e.round.sprint?' · <b style="display:inline;font:inherit;color:#ffd23f">Спринт</b>':''}</span></div></div>`}).join('')}</div>`
       :'<div class="empty">Добавьте календарь в настройках сезона или проведите первую гонку</div>'}
-    ${ev?`<div style="overflow:auto">${eventTable(ev.round,sKind)}</div>${ev.round&&(ev.round.pole||ev.round.winner)?`<div class="bar" style="margin-top:8px">${ev.round.pole?`<span class="chip">Поул: ${esc(ev.round.pole)}</span>`:''}${ev.round.winner?`<span class="chip">Победа: ${esc(ev.round.winner)}</span>`:''}</div>`:''}${roundTools}`:''}
+    ${ev?`<div style="overflow:auto">${eventTable(ev.round,sKind)}</div>${ev.round&&(ev.round.pole||ev.round.winner)?`<div class="bar" style="margin-top:8px">${ev.round.pole?`<span class="chip">Поул: ${esc(ev.round.pole)}</span>`:''}${ev.round.winner?`<span class="chip">Победа: ${esc(ev.round.winner)}</span>`:''}<button class="ghost" id="stage-card" style="min-width:0">Картинка этапа</button></div>`:''}${roundTools}`:''}
 
     <h2>Зачёт</h2>
     <div style="text-align:center;margin-bottom:10px"><div class="seg">${[['drivers','Пилоты'],['teams','Команды']].map(([k,t])=>`<button data-st="${k}" class="${sStand===k?'on':''}">${t}</button>`).join('')}</div></div>
@@ -285,6 +286,7 @@ async function seasonPage(id){
   app.onchange=async e=>{if(e.target.classList.contains('rolesel')){await post('/api/session_update',{uid:e.target.dataset.uid,role:e.target.value||null});seasonPage(id)}};
   // прокрутить ленту этапов к выбранному
   const on=app.querySelector('.ev.on');if(on)on.parentElement.scrollLeft=on.offsetLeft-on.parentElement.offsetLeft-20;
+  const sc=$('#stage-card');if(sc)sc.onclick=()=>shareStage(d,d.rounds.indexOf(ev.round));
   const pick=$('#ev-pick');if(pick)pick.onchange=()=>{sEv=+pick.value;seasonPage(id)};
   const evBox=app.querySelector('.evs'),pv=$('#ev-prev'),nx=$('#ev-next');
   if(pv){pv.onclick=()=>evBox.scrollBy({left:-560,behavior:'smooth'});nx.onclick=()=>evBox.scrollBy({left:560,behavior:'smooth'})}
@@ -398,4 +400,4 @@ async function weekendPage(key){
   ${resultTable(race,'Гонка')}`;
 }
 
-window.extraRoutes=a=>({edits:()=>window.editsPage(),weekend:()=>weekendPage(a),sessions:sessionsPage,seasons:seasonsPage,season:()=>seasonPage(a),new:()=>newSessionPage(a)});
+window.extraRoutes=a=>({driver:()=>window.driverPage(a),edits:()=>window.editsPage(),weekend:()=>weekendPage(a),sessions:sessionsPage,seasons:seasonsPage,season:()=>seasonPage(a),new:()=>newSessionPage(a)});
