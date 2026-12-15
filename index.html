@@ -82,7 +82,7 @@ tr[style*="background"] td{background:inherit}
 .dbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--panel2)}.dbar span{display:block;height:100%}
 /* таблицы с именами: столбцы 2 и 3 (пилот, команда) — по левому краю */
 .lt th:nth-child(2),.lt td:nth-child(2),.lt th:nth-child(3),.lt td:nth-child(3){text-align:left}
-.duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.duo>*{min-width:0}@media(max-width:500px){.opt{display:none}}
 @media(max-width:1150px){.duo{grid-template-columns:1fr}}
 @media(max-width:500px){.dname{font-size:19px}.dpts{font-size:30px}.dvs{font-size:12px}.duel{padding:14px}.dhead{gap:6px}}
 /* вкладки сессии: не помещаются — листаются, а не обрезаются */
@@ -209,12 +209,18 @@ async function home(){
   let champ='';
   if(d&&d.drivers.length){
     const last=[...d.rounds].reverse().find(r=>r.winner);
+    const open=`onclick="location.hash='#/season/${d.season.id}'"`, cap=t=>`<div style="font:700 15px var(--display);color:var(--peri);margin:0 0 6px">${t}</div>`;
+    // личный зачёт — столько же строк, сколько команд в кубке, чтобы таблицы рядом были одной высоты
     champ=`<h2>Чемпионат «${esc(d.season.name)}» <span class="tag">${plural(d.rounds.length,'этап','этапа','этапов')}</span></h2>
-    <div class="duo">${duelHTML(d)||''}
-      <div class="panel"><table class="lt"><thead><tr><th>Поз.<th>Пилот<th>Команда<th>Очки</tr></thead><tbody>
-      ${d.drivers.slice(0,8).map((x,i)=>`<tr class="click" style="${personRow(x)}" onclick="location.hash='#/season/${d.season.id}'"><td class="pos${i+1}">${i+1}<td>${personName(x)}<td>${teamCell(x.team)}<td><b>${x.points}</b>`).join('')}
-      </tbody></table>
-      ${last?`<div class="sub" style="margin:8px 12px 4px">Последний этап: <b style="color:var(--text)">${esc(tinfo(last.track)[0])}</b>, ${last.date} — победа ${esc(last.winner)}${last.pole?`, поул ${esc(last.pole)}`:''}</div>`:''}</div></div>`;
+    ${duelHTML(d)||''}
+    <div class="duo" style="margin-top:16px">
+      <div>${cap('Личный зачёт')}<div class="panel"><table class="lt"><thead><tr><th>Поз.<th>Пилот<th class="opt">Команда<th>Очки</tr></thead><tbody>
+      ${d.drivers.slice(0,Math.max(8,d.teams.length)).map((x,i)=>`<tr class="click" style="${personRow(x)}" ${open}><td class="pos${i+1}">${i+1}<td>${personName(x)}<td class="opt">${teamCell(x.team)}<td><b>${x.points}</b>`).join('')}
+      </tbody></table></div></div>
+      <div>${cap('Кубок конструкторов')}<div class="panel"><table class="lt"><thead><tr><th>Поз.<th>Команда<th class="opt">Пилоты<th>Очки</tr></thead><tbody>
+      ${d.teams.map((t,i)=>`<tr class="click" ${open}><td class="pos${i+1}">${i+1}<td><b>${teamCell(t.name)}</b><td class="opt">${t.drivers.map(esc).join(', ')}<td><b>${t.points}</b>`).join('')}
+      </tbody></table></div></div></div>
+    ${last?`<div class="sub" style="margin:10px 0 0">Последний этап: <b style="color:var(--text)">${esc(tinfo(last.track)[0])}</b>, ${last.date} — победа ${esc(last.winner)}${last.pole?`, поул ${esc(last.pole)}`:''}</div>`:''}`;
   }
   app.innerHTML=`<h1>Дашборд</h1><div class="sub">Вся твоя статистика, записанная с телеметрии игры</div>
   ${await warningsHTML()}
