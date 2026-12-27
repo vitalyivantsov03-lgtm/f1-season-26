@@ -123,7 +123,7 @@ tr.day td{background:transparent!important;color:var(--peri);font:700 14px var(-
 
 <script src="ui.js?v=816cd47a"></script>
 <script>window.F1_STATIC=true;window.F1_REPO={"owner": "vitalyivantsov03-lgtm", "repo": "f1-season-26", "branch": "main", "dir": "edits"}</script>
-<script src="seasons.js?v=787bea08"></script>
+<script src="seasons.js?v=4c2f0196"></script>
 <script src="events.js?v=9085e548"></script>
 <script src="car.js?v=cc4addd3"></script>
 <script src="telemetry.js?v=3a4e775a"></script>
@@ -240,7 +240,8 @@ const dayLabel=t=>{const d=new Date(t*1e3),now=new Date(),day=x=>new Date(x.getF
   const diff=Math.round((day(now)-day(d))/864e5);
   return diff===0?'Сегодня':diff===1?'Вчера':d.toLocaleDateString('ru',{day:'numeric',month:'long',...(d.getFullYear()!==now.getFullYear()?{year:'numeric'}:{})})};
 // days — разделять строки по дням; limit — сколько строк (уикенд = одна строка) показать
-function sessTable(ss,{days=false,limit=0}={}){
+// select — множество выбранных uid: в таблице появляется колонка с галочками (выбор для удаления)
+function sessTable(ss,{days=false,limit=0,select=null}={}){
   if(!ss.length) return '<div class="empty">Сессий пока нет</div>';
   // сессии одного уикенда (общий ID от игры или объединённые вручную) — одной строкой
   const groups=[],byKey={};
@@ -251,11 +252,12 @@ function sessTable(ss,{days=false,limit=0}={}){
     const types=[...g].reverse().map(x=>short(x.type)).join(' · '), best=min(g.map(x=>x.best).filter(Boolean));
     return `<tr class="click" onclick="location.hash='#/weekend/${encodeURIComponent(s.weekend)}'"><td>${fmtD(s.started)}<td>${esc(s.track)}<td><b>Уикенд</b> <span style="color:var(--mute)">${esc(types)}</span>${window.modeBadge(s)}<td>${g.reduce((a,x)=>a+x.laps,0)}<td class="${best?'p':''}">${fmt(best)}`};
   const shown=limit?groups.slice(0,limit):groups;
+  const box=g=>`<td onclick="event.stopPropagation()" style="width:36px"><input type="checkbox" class="selbox" data-uids="${g.map(x=>x.uid).join(',')}"${g.every(x=>select.has(x.uid))?' checked':''}>`;
   let html='',lastDay='';
   for(const g of shown){const dl=dayLabel(g[0].started);
-    if(days&&dl!==lastDay){html+=`<tr class="day"><td colspan="5">${dl}</td></tr>`;lastDay=dl}
-    html+=row(g)}
-  return `<div class="panel"><table><thead><tr><th>Дата<th>Трасса<th>Тип<th>Кругов<th>Лучший</tr></thead><tbody>${html}</tbody></table></div>`
+    if(days&&dl!==lastDay){html+=`<tr class="day"><td colspan="${select?6:5}">${dl}</td></tr>`;lastDay=dl}
+    html+=select?row(g).replace(/^(<tr[^>]*>)/,m=>m+box(g)):row(g)}
+  return `<div class="panel"><table><thead><tr>${select?'<th>':''}<th>Дата<th>Трасса<th>Тип<th>Кругов<th>Лучший</tr></thead><tbody>${html}</tbody></table></div>`
     +(limit&&groups.length>limit?`<div style="text-align:center;margin-top:12px"><button class="ghost" id="more">Показать ещё (${groups.length-limit})</button></div>`:'');
 }
 async function sessions(){
@@ -319,7 +321,7 @@ async function session(uid){
   <div class="sub" style="margin-top:8px"><span class="p">Фиолетовый</span> — лучшее в сессии, <span class="g">зелёный</span> — быстрее прошлого рекорда на этой трассе.</div></div>
   <details class="manage edit fe" data-tab="overview" id="manage"><summary>Управление сессией</summary><div id="manage-in"></div>
     <div class="bar edit" style="margin-top:16px"><button class="danger" id="del">Удалить сессию</button></div></details>`;
-  $('#del').onclick=async()=>{if(confirm('Удалить сессию и все её круги?')){await fetch('/api/session?uid='+uid,{method:'DELETE'});location.hash='#/sessions'}};
+  $('#del').onclick=async()=>{if(await deleteSessions([s]))location.hash='#/sessions'};
   await window.sessionRace(s);
   await window.sessionExtras(s);
   app.appendChild($('#manage'));  // управление — в самом низу обзора

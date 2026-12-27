@@ -11,6 +11,17 @@ const post=(u,b)=>STATIC?window.friendEdit(u,b):fetch(u,{method:'POST',headers:{
 const del=u=>fetch(u,{method:'DELETE'});
 const refresh=()=>route();
 
+/* удаление сессий (только у хозяина): одна сессия, весь уикенд или выбранные в списке.
+   Перед удалением трекер сам сохраняет копию базы в backups/sessions — по ней удалённое можно вернуть */
+async function deleteSessions(ss){
+  if(!ss.length) return 0;
+  const lines=ss.slice(0,8).map(s=>`• ${fmtD(s.started)} · ${s.track} · ${qLabel(s.type)}`).join('\n');
+  if(!confirm(`Удалить ${plural(ss.length,'сессию','сессии','сессий')} со всеми кругами, итогами и телеметрией?\n\n${lines}`
+    +`${ss.length>8?`\n…и ещё ${ss.length-8}`:''}\n\nПеред удалением трекер сохранит копию базы в папке backups\\sessions — по ней удалённое можно вернуть.`)) return 0;
+  const r=await (await fetch('/api/session?uid='+ss.map(s=>enc(s.uid)).join(','),{method:'DELETE'})).json();
+  return r.deleted||0;
+}
+
 window.modeBadge=s=>`<span class="tag">${MODES[s.mode]||s.mode||'—'}</span>`+(s.season_name?`<span class="tag pb">${esc(s.season_name)}</span>`:'');
 
 /* ---------- ввод итогов текстом: «Имя | Команда | DNF | 1:23.456», порядок строк = порядок финиша ---------- */
@@ -66,13 +77,22 @@ async function sessionsPage(){
   const ss=await api('/api/sessions'), cnt=m=>m==='all'?ss.length:ss.filter(s=>s.mode===m).length;
   app.innerHTML=`<h1>Сессии</h1><div class="sub">${plural(ss.length,'сессия','сессии','сессий')}, разделены по режимам игры. Сессии одного уикенда — одной строкой.</div>
   <div class="bar">${[['all','Все'],...Object.entries(MODES)].map(([k,t])=>`<button data-m="${k}" style="${modeTab===k?'background:var(--blue2);border-color:#c7cbe0':''}">${t} · ${cnt(k)}</button>`).join('')}
-  <input id="f" placeholder="Поиск по трассе или типу…"></div><div id="list"></div>`;
-  let limit=40;
+  <input id="f" placeholder="Поиск по трассе или типу…"><span class="edit" id="sel-bar" style="display:inline-flex;gap:8px;align-items:center"></span></div><div id="list"></div>`;
+  let limit=40, sel=null;  // sel — выбранные для удаления uid (null — режим выбора выключен)
   const draw=()=>{const q=$('#f').value.toLowerCase();
-    $('#list').innerHTML=sessTable(ss.filter(s=>(modeTab==='all'||s.mode===modeTab)&&(s.track+' '+s.type).toLowerCase().includes(q)),{days:true,limit:q?0:limit})};
+    $('#list').innerHTML=sessTable(ss.filter(s=>(modeTab==='all'||s.mode===modeTab)&&(s.track+' '+s.type).toLowerCase().includes(q)),{days:true,limit:q?0:limit,select:sel});
+    bar()};
+  const bar=()=>{$('#sel-bar').innerHTML=sel?`<span style="color:var(--peri)">Выбрано: ${plural(sel.size,'сессия','сессии','сессий')}</span>
+      <button class="danger" id="sel-del"${sel.size?'':' disabled'}>Удалить выбранные</button><button class="ghost" id="sel-off">Отмена</button>`
+      :`<button class="ghost" id="sel-on">Удалить сессии…</button>`};
   $('#f').oninput=draw;draw();
-  app.onclick=e=>{const b=e.target.closest('button[data-m]');if(b){modeTab=b.dataset.m;sessionsPage();return}
-    if(e.target.id==='more'){limit+=40;draw()}};
+  app.onclick=async e=>{const b=e.target.closest('button[data-m]');if(b){modeTab=b.dataset.m;sessionsPage();return}
+    if(e.target.id==='more'){limit+=40;draw()}
+    if(e.target.id==='sel-on'){sel=new Set();draw()}
+    if(e.target.id==='sel-off'){sel=null;draw()}
+    if(e.target.id==='sel-del'&&sel.size&&await deleteSessions(ss.filter(s=>sel.has(s.uid))))sessionsPage()};
+  app.onchange=e=>{if(!e.target.classList.contains('selbox'))return;
+    e.target.dataset.uids.split(',').forEach(u=>e.target.checked?sel.add(u):sel.delete(u));bar()};
 }
 
 /* ---------- сезоны: в стиле страницы лиги EA Racenet ---------- */
@@ -221,7 +241,9 @@ async function seasonPage(id){
   const roundTools=ev&&ev.round?`<details class="edit" style="margin-top:10px"><summary style="cursor:pointer;color:var(--mute)">Сессии этапа (${ev.round.sessions.length}) — роли и исключение из сезона</summary>
     ${ev.round.sessions.map(s=>`<div class="bar" style="margin:8px 0 0"><a href="#/session/${s.uid}" style="color:var(--text);font-weight:700;min-width:170px">${esc(s.type)}${s.superseded?' <span class="tag" title="Эта сессия потом проведена заново — засчитана последняя попытка">перезапуск</span>':''}</a>
       <select class="rolesel" data-uid="${s.uid}">${[['','авто → '+ROLES[s.role_final]],...Object.entries(ROLES)].map(([v,t])=>`<option value="${v}"${(s.role||'')===v?' selected':''}>${t}</option>`).join('')}</select>
-      <button class="rm danger" data-uid="${s.uid}">Убрать из сезона</button></div>`).join('')}</details>`:'';
+      <button class="rm ghost" data-uid="${s.uid}">Убрать из сезона</button>
+      <button class="rmdel danger" data-uid="${s.uid}">Удалить</button></div>`).join('')}
+    <div class="bar" style="margin-top:12px"><button class="danger" id="round-del">Удалить весь этап (${plural(ev.round.sessions.length,'сессия','сессии','сессий')})</button></div></details>`:'';
 
   const settingsHTML=Object.keys(set).length?`<div class="settings-grid">${Object.entries(set).map(([g,rows])=>`<div><h3>${esc(g)}</h3>${rows.map(([k,v])=>`<div>${esc(k)}: <b>${esc(v)}</b></div>`).join('')}</div>`).join('')}</div>
     <div class="sub" style="margin:12px 0 0">По данным телеметрии последней сессии сезона.</div>`
@@ -282,6 +304,8 @@ async function seasonPage(id){
     const s=e.target.closest('button[data-st]');if(s){sStand=s.dataset.st;return seasonPage(id)}
     const c=e.target.closest('.ev');if(c){sEv=+c.dataset.ev;return seasonPage(id)}
     const rm=e.target.closest('.rm');if(rm){await post('/api/session_update',{uid:rm.dataset.uid,season_id:null});return seasonPage(id)}
+    const rd=e.target.closest('.rmdel');if(rd){if(await deleteSessions(ev.round.sessions.filter(s=>s.uid===rd.dataset.uid)))seasonPage(id);return}
+    if(e.target.id==='round-del'){if(await deleteSessions(ev.round.sessions)){sEvSeason=null;seasonPage(id)}return}
   };
   app.onchange=async e=>{if(e.target.classList.contains('rolesel')){await post('/api/session_update',{uid:e.target.dataset.uid,role:e.target.value||null});seasonPage(id)}};
   // прокрутить ленту этапов к выбранному
@@ -397,7 +421,10 @@ async function weekendPage(key){
   ${resultTable(sprint,'Спринт')}
   ${qualiTable(quali,'Квалификация',!!race)}
   ${quali.length&&race?'<div class="sub" style="margin-top:8px">Итог квалификации — место в последнем сегменте, где пилот участвовал. «Старт в гонке» и штраф считаются по стартовой позиции из итогов гонки.</div>':''}
-  ${resultTable(race,'Гонка')}`;
+  ${resultTable(race,'Гонка')}
+  <details class="manage edit"><summary>Управление уикендом</summary><div class="bar">
+    <button class="danger" id="wk-del">Удалить уикенд (${plural(ws.length,'сессия','сессии','сессий')})</button></div></details>`;
+  $('#wk-del').onclick=async()=>{if(await deleteSessions(ws))location.hash='#/sessions'};
 }
 
 window.extraRoutes=a=>({driver:()=>window.driverPage(a),edits:()=>window.editsPage(),weekend:()=>weekendPage(a),sessions:sessionsPage,seasons:seasonsPage,season:()=>seasonPage(a),new:()=>newSessionPage(a)});
